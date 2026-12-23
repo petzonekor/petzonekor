@@ -241,12 +241,19 @@ apps/desktop/release/win-unpacked/                   # portable folder
 The NSIS installer creates a Start-menu entry and desktop shortcut, and allows choosing the install
 directory. It installs per machine/user as configured by electron-builder.
 
-**Windows build note.** A standard (non-elevated) Windows session cannot create the macOS symlinks
-inside electron-builder's `winCodeSign` archive, so `signAndEditExecutable` is disabled and the app
-icon/version resources are applied by `build/after-pack.cjs` with the bundled `rcedit.exe`. On a CI
-runner or a machine with **Developer Mode** enabled (or an elevated shell), you can re-enable
-`signAndEditExecutable` and add a code-signing certificate for a signed, SmartScreen-friendly build.
-Without a certificate the installer is unsigned — Windows may show a SmartScreen warning.
+**Windows code signing.** Provide a trusted Authenticode code-signing certificate (`.pfx` from a CA)
+via environment variables at build time — never commit the certificate or password:
+
+```powershell
+$env:CSC_LINK = 'C:\path\to\petzone-code-signing.pfx'
+$env:CSC_KEY_PASSWORD = 'your-pfx-password'
+npm run dist:win
+```
+
+electron-builder then edits the exe resources, signs the application exe and the NSIS
+installer/uninstaller with a timestamp, and `build/after-pack.cjs` automatically skips its fallback
+`rcedit.exe` branding so the signature stays valid. Without `CSC_LINK`, the installer is unsigned
+and Windows may show a SmartScreen warning.
 
 Deployment steps for each counter PC:
 

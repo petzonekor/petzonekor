@@ -3,9 +3,11 @@
  * download/extract winCodeSign (the archive contains macOS symlinks that need a
  * privilege a standard Windows session does not have).
  *
- * `signAndEditExecutable` is disabled in package.json, so electron-builder packs
- * the plain Electron binary. Here we set the icon and version resources with
- * the bundled rcedit before the NSIS installer is assembled.
+ * When no code-signing certificate is configured (CSC_LINK unset), electron-builder
+ * packs the plain Electron binary and this script sets the icon and version resources
+ * with the bundled rcedit before the NSIS installer is assembled. When a certificate
+ * is supplied, electron-builder edits and signs the executable itself, so this step
+ * is skipped to avoid invalidating the Authenticode signature.
  */
 const { execFileSync } = require('node:child_process');
 const { existsSync } = require('node:fs');
@@ -13,6 +15,10 @@ const path = require('node:path');
 
 module.exports = async function afterPack(context) {
   if (process.platform !== 'win32') return;
+  if (process.env.CSC_LINK || process.env.CSC_FILE) {
+    console.log('[after-pack] code signing enabled; leaving resource editing and signing to electron-builder');
+    return;
+  }
 
   const appDir = path.join(__dirname);
   const rcedit = path.join(appDir, 'rcedit.exe');
