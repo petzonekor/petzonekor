@@ -55,9 +55,9 @@ function Gate() {
   }
 
   if (!user) {
+    if (location.pathname === '/setup') return <Navigate to="/login" replace />;
     return (
       <Routes>
-        <Route path="/setup" element={<SetupPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
@@ -79,7 +79,6 @@ function Gate() {
         <Route path="/services" element={<ServicesPage />} />
         <Route path="/stock" element={<StockPage />} />
         <Route path="/settings" element={<SettingsPage />} />
-        <Route path="/setup" element={<SetupPage />} />
         <Route path="*" element={<Navigate to="/today" replace />} />
       </Routes>
     </Shell>
