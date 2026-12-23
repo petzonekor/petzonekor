@@ -1,0 +1,39 @@
+{
+  "name": "petzone-erp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PetZone ERP - Multi-branch pet business management for India",
+  "workspaces": [
+    "apps/server",
+    "apps/desktop",
+    "apps/mobile"
+  ],
+  "scripts": {
+    "setup": "npm run db:push",
+    "db:push": "npm run db:push -w @petzone/server",
+    "db:seed": "npm run db:seed -w @petzone/server",
+    "dev:server": "npm run dev -w @petzone/server",
+    "dev:desktop": "npm run dev -w @petzone/desktop",
+    "dev:mobile": "npm run start -w @petzone/mobile",
+    "build:server": "npm run build -w @petzone/server",
+    "build:desktop": "npm run build -w @petzone/desktop",
+    "test": "npm run test -w @petzone/server",
+    "test:smoke": "npm run test:smoke -w @petzone/server",
+    "icons": "node scripts/make-icons.mjs && node scripts/make-ico.mjs",
+    "dist:win": "npm run dist -w @petzone/desktop",
+    "build:android": "npm run apk -w @petzone/mobile",
+    "build:android:bundle": "npm run aab -w @petzone/mobile",
+    "start:public": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-public-server.ps1"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "allowScripts": {
+    "@prisma/client@6.19.3": true,
+    "@prisma/engines@6.19.3": true,
+    "prisma@6.19.3": true,
+    "electron@33.4.11": true,
+    "esbuild@0.28.2": true,
+    "esbuild@0.21.5": true
+  }
+}

@@ -1,0 +1,995 @@
+// PetZone ERP schema. SQLite is used for development/offline; run
+// `npm run db:postgres:schema` to produce an identical PostgreSQL schema.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id            String   @id @default(cuid())
+  name          String
+  legalName     String?
+  phone         String?
+  email         String?
+  address       String?
+  city          String?
+  state         String?
+  pincode       String?
+  gstin         String?
+  logoUrl       String?
+  gstInclusive  Boolean  @default(false)
+  currency      String   @default("INR")
+  fiscalYear    String   @default("2026-27")
+  setupComplete Boolean  @default(false)
+  isDemo        Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  branches     Branch[]
+  users        User[]
+  customers    Customer[]
+  pets         Pet[]
+  products     Product[]
+  suppliers    Supplier[]
+  purchases    Purchase[]
+  invoices     Invoice[]
+  payments     Payment[]
+  expenses     Expense[]
+  appointments GroomingAppointment[]
+  services     GroomingService[]
+  packages     GroomingPackage[]
+  packageBuys  PackagePurchase[]
+  kennels      BoardingKennel[]
+  stays        BoardingStay[]
+  vetAppts     VetAppointment[]
+  medical      MedicalRecord[]
+  reminders    Reminder[]
+  templates    ReminderTemplate[]
+  loyalty      LoyaltyTransaction[]
+  deliveries   Delivery[]
+  transfers    StockTransfer[]
+  auditLogs    AuditLog[]
+  sequences    DocumentSequence[]
+  syncLogs     SyncLog[]
+  parkedBills  ParkedBill[]
+  returns      SalesReturn[]
+  purchaseReturns PurchaseReturn[]
+}
+
+model Branch {
+  id            String   @id @default(cuid())
+  organizationId String
+  name          String
+  code          String
+  address       String?
+  city          String?
+  state         String?
+  pincode       String?
+  gstin         String?
+  phone         String?
+  upiId         String?
+  invoicePrefix String   @default("PZ")
+  isHeadOffice  Boolean  @default(false)
+  timings       String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  organization  Organization @relation(fields: [organizationId], references: [id])
+  users         User[]
+  batches       Batch[]
+  stockLevels   StockLevel[]
+  stockMoves    StockMovement[]
+  invoices      Invoice[]
+  payments      Payment[]
+  purchases     Purchase[]
+  expenses      Expense[]
+  appointments  GroomingAppointment[]
+  kennels       BoardingKennel[]
+  stays         BoardingStay[]
+  vetAppts      VetAppointment[]
+  medical       MedicalRecord[]
+  reminders     Reminder[]
+  deliveries    Delivery[]
+  transfersFrom StockTransfer[] @relation("transferFrom")
+  transfersTo   StockTransfer[] @relation("transferTo")
+  auditLogs     AuditLog[]
+  sequences     DocumentSequence[]
+  parkedBills   ParkedBill[]
+  returns       SalesReturn[]
+  purchaseReturns PurchaseReturn[]
+  customers     Customer[]
+  pets          Pet[]
+
+  @@unique([organizationId, code])
+}
+
+model User {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  name           String
+  email          String   @unique
+  phone          String?
+  passwordHash   String
+  role           String   @default("CASHIER")
+  qualification  String?
+  clinicalRegistration String?
+  isActive       Boolean  @default(true)
+  lastLoginAt    DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch?      @relation(fields: [branchId], references: [id])
+  invoices     Invoice[]
+  payments     Payment[]
+  expenses     Expense[]
+  groomAppts   GroomingAppointment[] @relation("groomer")
+  medical      MedicalRecord[]       @relation("vet")
+  vetAppts     VetAppointment[]      @relation("vetAppt")
+  auditLogs    AuditLog[]
+  moves        StockMovement[]
+  transfers    StockTransfer[]
+  deliveries   Delivery[]
+  parkedBills  ParkedBill[]
+  returns      SalesReturn[]
+}
+
+model Customer {
+  id               String   @id @default(cuid())
+  organizationId   String
+  branchId         String
+  name             String
+  phone            String
+  whatsapp         String?
+  email            String?
+  address          String?
+  area             String?
+  state            String?
+  gstin            String?
+  birthday         DateTime?
+  loyaltyPoints    Int      @default(0)
+  membership       String   @default("NONE")
+  membershipExpiry DateTime?
+  creditBalance    Float    @default(0)
+  advanceBalance   Float    @default(0)
+  notes            String?
+  consentWhatsapp  Boolean  @default(true)
+  optOut           Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch       @relation(fields: [branchId], references: [id])
+  pets         Pet[]
+  invoices     Invoice[]
+  payments     Payment[]
+  appointments GroomingAppointment[]
+  packageBuys  PackagePurchase[]
+  stays        BoardingStay[]
+  vetAppts     VetAppointment[]
+  reminders    Reminder[]
+  loyalty      LoyaltyTransaction[]
+  deliveries   Delivery[]
+  returns      SalesReturn[]
+
+  @@unique([organizationId, phone])
+  @@index([organizationId, name])
+}
+
+model Pet {
+  id               String    @id @default(cuid())
+  organizationId   String
+  branchId         String
+  customerId       String
+  name             String
+  species          String    @default("Dog")
+  breed            String?
+  gender           String?
+  dob              DateTime?
+  weightKg         Float?
+  temperament      String?
+  allergies        String?
+  medicalNotes     String?
+  microchip        String?
+  photoUrl         String?
+  emergencyContact String?
+  emergencyPhone   String?
+  vetName          String?
+  vetPhone         String?
+  isActive         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch       @relation(fields: [branchId], references: [id])
+  customer     Customer     @relation(fields: [customerId], references: [id])
+  vaccinations Vaccination[]
+  dewormings   Deworming[]
+  medical      MedicalRecord[]
+  appointments GroomingAppointment[]
+  packageBuys  PackagePurchase[]
+  stays        BoardingStay[]
+  vetAppts     VetAppointment[]
+  reminders    Reminder[]
+  careLogs     BoardingCareLog[]
+
+  @@index([organizationId, customerId])
+}
+
+model Vaccination {
+  id            String    @id @default(cuid())
+  petId         String
+  vaccine       String
+  date          DateTime
+  nextDue       DateTime?
+  batchNo       String?
+  vetName       String?
+  certificateNo String?
+  notes         String?
+  createdAt     DateTime  @default(now())
+
+  pet Pet @relation(fields: [petId], references: [id])
+
+  @@index([petId])
+  @@index([nextDue])
+}
+
+model Deworming {
+  id         String    @id @default(cuid())
+  petId      String
+  product    String
+  date       DateTime
+  nextDue    DateTime?
+  notes      String?
+  createdAt  DateTime  @default(now())
+
+  pet Pet @relation(fields: [petId], references: [id])
+
+  @@index([nextDue])
+}
+
+model MedicalRecord {
+  id            String   @id @default(cuid())
+  organizationId String
+  branchId      String
+  petId         String
+  vetId         String?
+  visitDate     DateTime @default(now())
+  type          String   @default("consultation")
+  chiefComplaint String?
+  examination   String?
+  temperature   Float?
+  weightKg      Float?
+  diagnosis     String?
+  prescription  String?
+  treatment     String?
+  labReport     String?
+  attachments   String?
+  followUpDate  DateTime?
+  invoiceId     String?
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch       @relation(fields: [branchId], references: [id])
+  pet          Pet          @relation(fields: [petId], references: [id])
+  vet          User?        @relation("vet", fields: [vetId], references: [id])
+
+  @@index([petId, visitDate])
+}
+
+model Product {
+  id            String   @id @default(cuid())
+  organizationId String
+  name          String
+  sku           String
+  barcode       String?
+  category      String
+  brand         String?
+  purchasePrice Float    @default(0)
+  mrp           Float    @default(0)
+  sellingPrice  Float    @default(0)
+  gstRate       Float    @default(18)
+  hsn           String?
+  unit          String   @default("pcs")
+  minStock      Int      @default(5)
+  isService     Boolean  @default(false)
+  isBulk        Boolean  @default(false)
+  bulkUnit      String?
+  looseUnits    Int      @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  batches      Batch[]
+  stockLevels  StockLevel[]
+  movements    StockMovement[]
+  purchaseItems PurchaseItem[]
+  invoiceItems InvoiceItem[]
+  transferItems StockTransferItem[]
+  returns      SalesReturnItem[]
+  purchaseReturnItems PurchaseReturnItem[]
+
+  @@unique([organizationId, sku])
+  @@index([organizationId, category])
+  @@index([barcode])
+}
+
+model Batch {
+  id           String   @id @default(cuid())
+  productId    String
+  branchId     String
+  batchNo      String
+  expiryDate   DateTime?
+  qty          Int      @default(0)
+  purchasePrice Float   @default(0)
+  mrp          Float    @default(0)
+  supplierId   String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  product  Product  @relation(fields: [productId], references: [id])
+  branch   Branch   @relation(fields: [branchId], references: [id])
+  supplier Supplier? @relation(fields: [supplierId], references: [id])
+  moves    StockMovement[]
+  invoiceItems InvoiceItem[]
+  transferItems StockTransferItem[]
+
+  @@index([productId, branchId])
+  @@index([expiryDate])
+}
+
+model StockLevel {
+  id        String @id @default(cuid())
+  productId String
+  branchId  String
+  qty       Int    @default(0)
+  minStock  Int    @default(5)
+  updatedAt DateTime @updatedAt
+
+  product Product @relation(fields: [productId], references: [id])
+  branch  Branch  @relation(fields: [branchId], references: [id])
+
+  @@unique([productId, branchId])
+}
+
+model StockMovement {
+  id        String   @id @default(cuid())
+  organizationId String
+  branchId  String
+  productId String
+  batchId   String?
+  type      String
+  qty       Int
+  unitCost  Float    @default(0)
+  refType   String?
+  refId     String?
+  notes     String?
+  userId    String?
+  createdAt DateTime @default(now())
+
+  branch  Branch  @relation(fields: [branchId], references: [id])
+  product Product @relation(fields: [productId], references: [id])
+  batch   Batch?  @relation(fields: [batchId], references: [id])
+  user    User?   @relation(fields: [userId], references: [id])
+
+  @@index([branchId, createdAt])
+  @@index([productId, createdAt])
+  @@index([refType, refId])
+}
+
+model Supplier {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  phone          String?
+  email          String?
+  gstin          String?
+  address        String?
+  outstanding    Float    @default(0)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  purchases    Purchase[]
+  batches      Batch[]
+  returns      PurchaseReturn[]
+
+  @@index([organizationId])
+}
+
+model Purchase {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String
+  supplierId     String
+  invoiceNo      String
+  date           DateTime @default(now())
+  subtotal       Float    @default(0)
+  gstAmount      Float    @default(0)
+  total          Float    @default(0)
+  paid           Float    @default(0)
+  status         String   @default("received")
+  notes          String?
+  createdById    String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch       @relation(fields: [branchId], references: [id])
+  supplier     Supplier     @relation(fields: [supplierId], references: [id])
+  items        PurchaseItem[]
+  returns      PurchaseReturn[]
+
+  @@index([branchId, date])
+}
+
+model PurchaseItem {
+  id         String @id @default(cuid())
+  purchaseId String
+  productId  String
+  batchNo    String?
+  expiryDate DateTime?
+  qty        Int
+  unitCost   Float
+  gstRate    Float  @default(0)
+  total      Float
+
+  purchase Purchase @relation(fields: [purchaseId], references: [id])
+  product  Product  @relation(fields: [productId], references: [id])
+  returnItems PurchaseReturnItem[]
+}
+
+model PurchaseReturn {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String
+  supplierId     String
+  purchaseId     String?
+  returnNo       String
+  date           DateTime @default(now())
+  total          Float    @default(0)
+  reason         String?
+  userId         String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch       @relation(fields: [branchId], references: [id])
+  supplier     Supplier     @relation(fields: [supplierId], references: [id])
+  purchase     Purchase?    @relation(fields: [purchaseId], references: [id])
+  items        PurchaseReturnItem[]
+}
+
+model PurchaseReturnItem {
+  id           String @id @default(cuid())
+  returnId     String
+  purchaseItemId String?
+  productId    String
+  qty          Int
+  unitCost     Float
+  total        Float
+
+  return       PurchaseReturn @relation(fields: [returnId], references: [id])
+  purchaseItem PurchaseItem?  @relation(fields: [purchaseItemId], references: [id])
+  product      Product        @relation(fields: [productId], references: [id])
+}
+
+model Invoice {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String
+  invoiceNo      String
+  docType        String   @default("tax_invoice")
+  fy             String
+  date           DateTime @default(now())
+  customerId     String?
+  userId         String?
+  type           String   @default("retail")
+  subtotal       Float    @default(0)
+  discount       Float    @default(0)
+  taxableValue   Float    @default(0)
+  cgst           Float    @default(0)
+  sgst           Float    @default(0)
+  igst           Float    @default(0)
+  roundOff       Float    @default(0)
+  total          Float    @default(0)
+  paid           Float    @default(0)
+  balance        Float    @default(0)
+  status         String   @default("unpaid")
+  placeOfSupply  String?
+  isInterState   Boolean  @default(false)
+  notes          String?
+  clientId       String?  @unique
+  isDemo         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch       @relation(fields: [branchId], references: [id])
+  customer     Customer?    @relation(fields: [customerId], references: [id])
+  user         User?        @relation(fields: [userId], references: [id])
+  items        InvoiceItem[]
+  payments     Payment[]
+  returns      SalesReturn[]
+  deliveries   Delivery[]
+
+  @@unique([branchId, invoiceNo])
+  @@index([organizationId, date])
+  @@index([customerId, date])
+}
+
+model InvoiceItem {
+  id           String  @id @default(cuid())
+  invoiceId    String
+  productId    String?
+  batchId      String?
+  description  String
+  hsn          String?
+  qty          Float
+  unitPrice    Float
+  discount     Float   @default(0)
+  gstRate      Float   @default(0)
+  taxableValue Float   @default(0)
+  cgst         Float   @default(0)
+  sgst         Float   @default(0)
+  igst         Float   @default(0)
+  total        Float   @default(0)
+  refType      String?
+  refId        String?
+
+  invoice Invoice  @relation(fields: [invoiceId], references: [id])
+  product Product? @relation(fields: [productId], references: [id])
+  batch   Batch?   @relation(fields: [batchId], references: [id])
+}
+
+model Payment {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String
+  invoiceId      String?
+  customerId     String?
+  method         String
+  amount         Float
+  ref            String?
+  date           DateTime @default(now())
+  userId         String?
+  notes          String?
+  clientId       String?  @unique
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch       @relation(fields: [branchId], references: [id])
+  invoice      Invoice?     @relation(fields: [invoiceId], references: [id])
+  customer     Customer?    @relation(fields: [customerId], references: [id])
+  user         User?        @relation(fields: [userId], references: [id])
+
+  @@index([branchId, date])
+}
+
+model SalesReturn {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String
+  invoiceId      String?
+  customerId     String?
+  returnNo       String
+  docType        String   @default("credit_note")
+  date           DateTime @default(now())
+  total          Float    @default(0)
+  taxableValue   Float    @default(0)
+  cgst           Float    @default(0)
+  sgst           Float    @default(0)
+  igst           Float    @default(0)
+  reason         String?
+  restock        Boolean  @default(true)
+  userId         String?
+  clientId       String?  @unique
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch       @relation(fields: [branchId], references: [id])
+  invoice      Invoice?     @relation(fields: [invoiceId], references: [id])
+  customer     Customer?    @relation(fields: [customerId], references: [id])
+  user         User?        @relation(fields: [userId], references: [id])
+  items        SalesReturnItem[]
+}
+
+model SalesReturnItem {
+  id           String @id @default(cuid())
+  returnId     String
+  invoiceItemId String?
+  productId    String?
+  description  String
+  qty          Float
+  unitPrice    Float
+  gstRate      Float  @default(0)
+  taxableValue Float  @default(0)
+  total        Float  @default(0)
+
+  return  SalesReturn @relation(fields: [returnId], references: [id])
+  product Product?    @relation(fields: [productId], references: [id])
+}
+
+model ParkedBill {
+  id        String   @id @default(cuid())
+  organizationId String
+  branchId  String
+  userId    String
+  label     String
+  payload   String
+  createdAt DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch       @relation(fields: [branchId], references: [id])
+  user         User         @relation(fields: [userId], references: [id])
+}
+
+model GroomingService {
+  id             String  @id @default(cuid())
+  organizationId String
+  name           String
+  durationMin    Int     @default(60)
+  price          Float
+  gstRate        Float   @default(18)
+  sac            String  @default("9997")
+  isActive       Boolean @default(true)
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  appointments GroomingAppointment[]
+  packages     GroomingPackage[]
+}
+
+model GroomingAppointment {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String
+  customerId     String
+  petId          String
+  groomerId      String?
+  serviceId      String
+  date           DateTime
+  startTime      String
+  status         String   @default("booked")
+  price          Float
+  notes          String?
+  staffNotes     String?
+  consent        Boolean  @default(false)
+  beforePhoto    String?
+  afterPhoto     String?
+  feedback       String?
+  rating         Int?
+  invoiceId      String?
+  packageBuyId   String?
+  isDemo         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch       @relation(fields: [branchId], references: [id])
+  customer     Customer     @relation(fields: [customerId], references: [id])
+  pet          Pet          @relation(fields: [petId], references: [id])
+  groomer      User?        @relation("groomer", fields: [groomerId], references: [id])
+  service      GroomingService @relation(fields: [serviceId], references: [id])
+  packageBuy   PackagePurchase? @relation(fields: [packageBuyId], references: [id])
+
+  @@index([branchId, date])
+  @@index([petId, date])
+}
+
+model GroomingPackage {
+  id             String  @id @default(cuid())
+  organizationId String
+  name           String
+  serviceId      String?
+  sessions       Int
+  price          Float
+  validityDays   Int     @default(365)
+  isActive       Boolean @default(true)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  service      GroomingService? @relation(fields: [serviceId], references: [id])
+  purchases    PackagePurchase[]
+}
+
+model PackagePurchase {
+  id             String   @id @default(cuid())
+  organizationId String
+  customerId     String
+  petId          String?
+  packageId      String
+  sessionsTotal  Int
+  sessionsUsed   Int      @default(0)
+  purchasedAt    DateTime @default(now())
+  expiresAt      DateTime?
+  pricePaid      Float    @default(0)
+  status         String   @default("active")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  customer     Customer     @relation(fields: [customerId], references: [id])
+  pet          Pet?         @relation(fields: [petId], references: [id])
+  package      GroomingPackage @relation(fields: [packageId], references: [id])
+  appointments GroomingAppointment[]
+}
+
+model BoardingKennel {
+  id             String  @id @default(cuid())
+  organizationId String
+  branchId       String
+  name           String
+  type           String  @default("kennel")
+  capacity       Int     @default(1)
+  dailyRate      Float   @default(0)
+  notes          String?
+  isActive       Boolean @default(true)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch       @relation(fields: [branchId], references: [id])
+  stays        BoardingStay[]
+}
+
+model BoardingStay {
+  id                   String   @id @default(cuid())
+  organizationId       String
+  branchId             String
+  kennelId             String
+  customerId           String
+  petId                String
+  checkIn              DateTime
+  checkOut             DateTime
+  status               String   @default("reserved")
+  dailyRate            Float
+  deposit              Float    @default(0)
+  foodPlan             String?
+  medicationPlan       String?
+  specialInstructions  String?
+  emergencyContact     String?
+  consent              Boolean  @default(false)
+  vaccinationVerified  Boolean  @default(false)
+  depositReceived      Boolean  @default(false)
+  extraCharges         Float    @default(0)
+  extraNotes           String?
+  invoiceId            String?
+  isDemo               Boolean  @default(false)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch       @relation(fields: [branchId], references: [id])
+  kennel       BoardingKennel @relation(fields: [kennelId], references: [id])
+  customer     Customer     @relation(fields: [customerId], references: [id])
+  pet          Pet          @relation(fields: [petId], references: [id])
+  careLogs     BoardingCareLog[]
+
+  @@index([branchId, checkIn])
+}
+
+model BoardingCareLog {
+  id        String   @id @default(cuid())
+  stayId    String
+  petId     String
+  date      DateTime @default(now())
+  type      String
+  notes     String?
+  photoUrl  String?
+  userId    String?
+  createdAt DateTime @default(now())
+
+  stay BoardingStay @relation(fields: [stayId], references: [id])
+  pet  Pet          @relation(fields: [petId], references: [id])
+}
+
+model VetAppointment {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String
+  customerId     String
+  petId          String
+  vetId          String?
+  date           DateTime
+  startTime      String
+  type           String   @default("consultation")
+  status         String   @default("booked")
+  reason         String?
+  queueNo        Int?
+  invoiceId      String?
+  isWalkIn       Boolean  @default(false)
+  isDemo         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch       @relation(fields: [branchId], references: [id])
+  customer     Customer     @relation(fields: [customerId], references: [id])
+  pet          Pet          @relation(fields: [petId], references: [id])
+  vet          User?        @relation("vetAppt", fields: [vetId], references: [id])
+
+  @@index([branchId, date])
+}
+
+model Expense {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String
+  category       String
+  amount         Float
+  date           DateTime @default(now())
+  paidVia        String   @default("cash")
+  notes          String?
+  userId         String?
+  ref            String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch       @relation(fields: [branchId], references: [id])
+  user         User?        @relation(fields: [userId], references: [id])
+
+  @@index([branchId, date])
+}
+
+model ReminderTemplate {
+  id             String  @id @default(cuid())
+  organizationId String
+  key            String
+  name           String
+  body           String
+  isActive       Boolean @default(true)
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+}
+
+model Reminder {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String
+  customerId     String?
+  petId          String?
+  type           String
+  dueDate        DateTime
+  status         String   @default("pending")
+  templateKey    String?
+  message        String?
+  sentAt         DateTime?
+  sentBy         String?
+  notes          String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch       @relation(fields: [branchId], references: [id])
+  customer     Customer?    @relation(fields: [customerId], references: [id])
+  pet          Pet?         @relation(fields: [petId], references: [id])
+
+  @@index([organizationId, dueDate])
+}
+
+model LoyaltyTransaction {
+  id             String   @id @default(cuid())
+  organizationId String
+  customerId     String
+  points         Int
+  type           String
+  refType        String?
+  refId          String?
+  notes          String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  customer     Customer     @relation(fields: [customerId], references: [id])
+}
+
+model Delivery {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String
+  invoiceId      String?
+  customerId     String
+  address        String
+  status         String   @default("pending")
+  driverId       String?
+  charges        Float    @default(0)
+  scheduledAt    DateTime?
+  deliveredAt    DateTime?
+  notes          String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch       @relation(fields: [branchId], references: [id])
+  invoice      Invoice?     @relation(fields: [invoiceId], references: [id])
+  customer     Customer     @relation(fields: [customerId], references: [id])
+  driver       User?        @relation(fields: [driverId], references: [id])
+}
+
+model StockTransfer {
+  id             String   @id @default(cuid())
+  organizationId String
+  fromBranchId   String
+  toBranchId     String
+  transferNo     String
+  status         String   @default("pending_approval")
+  requestedById  String?
+  approvedById   String?
+  dispatchedAt   DateTime?
+  receivedAt     DateTime?
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  fromBranch   Branch       @relation("transferFrom", fields: [fromBranchId], references: [id])
+  toBranch     Branch       @relation("transferTo", fields: [toBranchId], references: [id])
+  requestedBy  User?        @relation(fields: [requestedById], references: [id])
+  items        StockTransferItem[]
+
+  @@index([organizationId, status])
+}
+
+model StockTransferItem {
+  id         String @id @default(cuid())
+  transferId String
+  productId  String
+  batchId    String?
+  qty        Int
+  receivedQty Int   @default(0)
+
+  transfer StockTransfer @relation(fields: [transferId], references: [id])
+  product  Product       @relation(fields: [productId], references: [id])
+  batch    Batch?        @relation(fields: [batchId], references: [id])
+}
+
+model AuditLog {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  userId         String?
+  action         String
+  entity         String
+  entityId       String?
+  meta           String?
+  ip             String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch?      @relation(fields: [branchId], references: [id])
+  user         User?        @relation(fields: [userId], references: [id])
+
+  @@index([organizationId, createdAt])
+}
+
+model DocumentSequence {
+  id        String @id @default(cuid())
+  organizationId String
+  branchId  String
+  docType   String
+  fy        String
+  prefix    String
+  nextNumber Int   @default(1)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch       @relation(fields: [branchId], references: [id])
+
+  @@unique([branchId, docType, fy])
+}
+
+model SyncLog {
+  id             String   @id @default(cuid())
+  organizationId String
+  deviceId       String
+  clientId       String
+  entity         String
+  status         String
+  message        String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([clientId, entity])
+  @@index([organizationId, createdAt])
+}

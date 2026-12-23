@@ -1,0 +1,17 @@
+node_modules/
+dist/
+release/
+*.log
+.env
+.env.local
+apps/server/prisma/*.db
+apps/server/prisma/*.db-journal
+apps/server/prisma/schema.postgres.prisma
+apps/desktop/out/
+apps/desktop/build/rcedit.exe
+apps/mobile/.expo/
+apps/mobile/android/
+apps/mobile/ios/
+coverage/
+.DS_Store
+Thumbs.db
