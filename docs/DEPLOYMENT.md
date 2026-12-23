@@ -250,10 +250,12 @@ $env:CSC_KEY_PASSWORD = 'your-pfx-password'
 npm run dist:win
 ```
 
-electron-builder then edits the exe resources, signs the application exe and the NSIS
+`scripts/dist-win.mjs` detects `CSC_LINK`/`CSC_FILE` and enables `signAndEditExecutable` only for
+signed builds; electron-builder then edits the exe resources, signs the application exe and the NSIS
 installer/uninstaller with a timestamp, and `build/after-pack.cjs` automatically skips its fallback
-`rcedit.exe` branding so the signature stays valid. Without `CSC_LINK`, the installer is unsigned
-and Windows may show a SmartScreen warning.
+`rcedit.exe` branding so the signature stays valid. Without `CSC_LINK`, the build works in a standard
+non-elevated Windows session (using `rcedit.exe`), but the installer is unsigned and Windows may show
+a SmartScreen warning.
 
 Deployment steps for each counter PC:
 

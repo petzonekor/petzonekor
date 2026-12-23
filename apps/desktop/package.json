@@ -9,7 +9,7 @@
     "dev": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
     "build": "vite build",
     "preview": "vite preview",
-    "dist": "vite build && node ../../scripts/prepare-desktop-build.mjs && electron-builder --win nsis",
+    "dist": "node ../../scripts/dist-win.mjs",
     "dist:portable": "vite build && node ../../scripts/prepare-desktop-build.mjs && electron-builder --win portable"
   },
   "dependencies": {
@@ -58,7 +58,8 @@
           ]
         }
       ],
-      "icon": "build/icon.ico"
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
     },
     "nsis": {
       "oneClick": false,
