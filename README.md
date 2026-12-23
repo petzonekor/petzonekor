@@ -10,32 +10,16 @@ Multi-branch pet business management for India — retail POS with GST billing, 
 
 | Area | Status |
 | --- | --- |
-| API server (auth, RBAC, branch context, audit) | Working, 45-check end-to-end smoke suite passes |
+| API server (auth, server-enforced RBAC, branch context, audit) | Working, 53-check end-to-end smoke suite passes |
 | GST billing (CGST/SGST/IGST, inclusive/exclusive, split tenders, credit, returns, idempotency) | Working |
-| Desktop app (Electron + React) — Today, Quick Bill, Customers & Pets, Services, Stock & Reports, Settings | Working, typechecks and builds |
-| Mobile app (Expo/React Native) — Today, Quick Bill, Customers & Pets, Services, Stock, settings/reminders | Working, typechecks and bundles |
-| SQLite development database with demo data | Seeded and running |
+| Desktop app (Electron + React) — role-aware Today, Quick Bill, Customers & Pets, Services, Stock & Reports, Settings | Working, typechecks and builds |
+| Mobile app (Expo/React Native) — role-aware Today, Quick Bill, Customers & Pets, Services, Stock, settings/reminders | Working, typechecks and bundles |
+| Clean first-run database | Empty by default: the first launch opens the setup wizard to create the business, owner account and first branch. No demo data, users or credentials ship with the product. |
 | PostgreSQL central database | Schema generator + initial migration SQL provided; **not executed on this machine** because PostgreSQL/Docker is not installed |
-| Windows installer (NSIS) | Built at `apps/desktop/release/PetZone ERP Setup 1.0.0.exe` (unsigned) |
-| Android APK / AAB | Built at `C:\Users\Admin\Documents\Softwares\PetZone ERP.apk` and `PetZone ERP.aab`; signed and linked to a public HTTPS tunnel that is currently working from any network |
+| Windows installer (NSIS) | `apps/desktop/release/PetZone ERP Setup 1.0.0.exe` (unsigned), also copied to `C:\Users\Admin\Documents\Softwares` and installed on this PC |
+| Android APK / AAB | `C:\Users\Admin\Documents\Softwares\PetZone ERP.apk` and `PetZone ERP.aab`; signed and linked to the public HTTPS tunnel |
 
-Demo accounts (all share the password `Demo@1234`):
-
-| Role | Email |
-| --- | --- |
-| Owner | `owner@pawcare.demo` |
-| Admin | `admin@pawcare.demo` |
-| Branch manager | `manager@pawcare.demo` |
-| Accounts | `accounts@pawcare.demo` |
-| Cashier | `cashier@pawcare.demo` / `cashier.kor@pawcare.demo` |
-| Groomers | `groomer1@pawcare.demo` … `groomer3@pawcare.demo` |
-| Boarding | `boarding@pawcare.demo` |
-| Inventory | `inventory@pawcare.demo` |
-| Veterinarians | `vet1@pawcare.demo` … `vet5@pawcare.demo` |
-
-Branches: **PCZ** PawCare Indiranagar (head office) and **PCK** PawCare Koramangala.
-
-Demo data is flagged (`Organization.isDemo`, `isDemo` on invoices, appointments, stays and vet visits) and is never mixed with a new organization created from the setup wizard.
+There are **no default logins**. On first launch, the owner creates the organization, owner credentials, branch, GST/contact/invoice details and UPI id from the setup wizard. Setup is blocked once any organization exists.
 
 ---
 
@@ -47,7 +31,7 @@ Requirements: Node.js 20+, npm 10+.
 cd petzone
 npm install
 cp .env.example apps/server/.env       # Windows: copy .env.example apps\server\.env
-npm run setup                          # prisma db push + demo seed
+npm run setup                          # prisma db push (no seed; clean first-run DB)
 npm run dev:server                     # API on http://localhost:4000/api
 npm run dev:desktop                    # Vite + Electron
 ```
@@ -59,7 +43,7 @@ npm run dev:mobile                     # Expo dev server
 # press "a" for an emulator, or scan the QR with Expo Go
 ```
 
-The APK built for this machine defaults to `http://192.168.1.90:4000/api` (the API host LAN IP). The Android emulator can use `http://10.0.2.2:4000/api`. On any phone, tap **Server address** on the login screen (also under **Settings** once signed in) if your network uses a different address.
+The APK built for this machine defaults to the current public HTTPS tunnel URL (`apps/mobile/src/lib/api.ts`, mirrored in `apps/mobile/app.json`). You can also point any phone at a LAN address or a new tunnel URL by tapping **Server address** on the login screen (also under **Settings** once signed in). The Android emulator can use `http://10.0.2.2:4000/api`.
 
 A public HTTPS endpoint is running via a Cloudflare quick tunnel. Start/recreate it with:
 
@@ -129,7 +113,7 @@ Global JWT guard + role guard; branch managers are scoped to their branch; disco
 
 ```bash
 npm test                       # unit tests (GST engine, rounding, words, fiscal year)
-npm run test:smoke -w @petzone/server   # 45-check end-to-end API suite (API must be running)
+npm run test:smoke -w @petzone/server   # 53-check end-to-end API suite (API must be running)
 ```
 
 The smoke suite covers login/RBAC, dashboard, catalogue, customers/pets, numbering, GST invoice with split payment, partial balance, CGST/SGST, amount in words, UPI link, single stock deduction, idempotent `clientId`, balance collection, credit note + restock, grooming double-booking prevention, boarding, vet RBAC, reminders/WhatsApp, reports, transfers and sync.
@@ -150,6 +134,18 @@ Build prerequisites (Electron binary restore, `rcedit`, JDK/SDK/NDK) and signing
 [DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 Production deployment, PostgreSQL, backups and the mobile release build are covered in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and the daily runbook in [docs/OPERATIONS.md](docs/OPERATIONS.md). Data model and migrations: [docs/DATABASE.md](docs/DATABASE.md). API reference: [docs/API.md](docs/API.md).
+
+---
+
+## GitHub backup and sync
+
+Source of truth: `https://github.com/petzonekor/petzonekor` (`master`). To save and push all local changes in one command:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\sync-github.ps1
+```
+
+Git credentials are stored for this Windows user, so pushes need no token entry.
 
 ---
 

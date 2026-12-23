@@ -196,9 +196,10 @@ Consent/opt-out is respected before a WhatsApp URL is produced. Delivery is neve
 ## Example
 
 ```bash
+# Use the owner credentials created in the first-run setup wizard.
 TOKEN=$(curl -s -X POST http://localhost:4000/api/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"email":"owner@pawcare.demo","password":"Demo@1234"}' | jq -r .token)
+  -d '{"email":"you@yourbusiness.com","password":"your-password"}' | jq -r .token)
 
 curl -s "http://localhost:4000/api/dashboard" -H "Authorization: Bearer $TOKEN" | jq '.revenue'
 ```

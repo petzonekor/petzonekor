@@ -72,19 +72,16 @@ sudo -u postgres psql -c "CREATE DATABASE petzone OWNER petzone;"
 # create and apply migrations (run from a machine that holds DATABASE_URL)
 npx prisma migrate dev --name init --schema prisma/schema.postgres.prisma
 npx prisma migrate deploy --schema prisma/schema.postgres.prisma
-npx prisma db seed --schema prisma/schema.postgres.prisma
 ```
 
 Commit `prisma/migrations/` once generated. On every release run only `migrate deploy` — never
 `migrate reset` on a database that has real invoices.
 
-### Demo data
+### First-run setup (no demo data)
 
-`prisma db seed` creates the demo organization (`isDemo = true`) with two branches, 50 products,
-20 owners, 30 pets, staff, vets, appointments, stays, invoices and purchases. Demo invoices,
-appointments, stays and clinical visits carry `isDemo`, so reports can separate them. The first
-run of the setup wizard creates a **new** clean organization; demo records never leak into it.
-Delete the demo organization only after exporting anything you need.
+`prisma/seed.ts` is intentionally a no-op. After the schema is pushed/migrated, start the API and
+complete the setup wizard in the desktop app to create the organization, owner account and first
+branch. `POST /api/setup` is public only while zero organizations exist and is blocked afterwards.
 
 ### Migrating SQLite → PostgreSQL
 

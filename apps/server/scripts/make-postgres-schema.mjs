@@ -38,5 +38,4 @@ console.log('  set DATABASE_URL=postgresql://petzone:password@localhost:5432/pet
 console.log('  npx prisma migrate dev --name init --schema prisma/schema.postgres.prisma');
 console.log('  npx prisma migrate deploy --schema prisma/schema.postgres.prisma');
 console.log('');
-console.log('Seed demo data against PostgreSQL:');
-console.log('  npx prisma db seed --schema prisma/schema.postgres.prisma');
+console.log('Then start the API and complete first-run setup in the desktop app (no seed/demo data).');

@@ -1,12 +1,11 @@
 # Database and data model
 
 Prisma is the single source of truth: [`apps/server/prisma/schema.prisma`](../apps/server/prisma/schema.prisma).
-SQLite is used for development, the single-PC install and offline demos; PostgreSQL is generated from
+SQLite is used for development and the single-PC install; PostgreSQL is generated from
 the same file for a central multi-branch deployment.
 
 ```
-npm run db:push                  # create/update the SQLite schema
-npm run db:seed                  # demo organization + demo data
+npm run db:push                  # create/update the SQLite schema (no demo data)
 npm run db:postgres:schema       # generate prisma/schema.postgres.prisma
 npm run db:studio                # Prisma Studio (development only)
 ```
@@ -21,7 +20,7 @@ payment, return, transfer or stock movement can be traced to a person, place and
 
 | Model | Purpose |
 | --- | --- |
-| `Organization` | Tenant. GSTIN, state, UPI id, GST-inclusive flag, invoice terms, `isDemo` |
+| `Organization` | Tenant. GSTIN, state, UPI id, GST-inclusive flag, invoice terms |
 | `Branch` | Store with GSTIN, state, invoice prefix, UPI id, head-office flag |
 | `User` | Staff login, role, branch, hashed password, active flag |
 | `AuditLog` | Append-only record of sensitive actions (actor, branch, entity, metadata) |
@@ -73,7 +72,7 @@ Rules:
 
 | Model | Notes |
 | --- | --- |
-| `Invoice` | Number, type, customer, totals, tax split, status, `clientId` (unique), `isDemo` |
+| `Invoice` | Number, type, customer, totals, tax split, status, `clientId` (unique) |
 | `InvoiceItem` | Description, HSN/SAC, quantity, price, discount, GST rate, tax amounts |
 | `Payment` | Cash/UPI/card/advance/bank, amount, reference, timestamp, branch, user |
 | `SalesReturn` / `SalesReturnItem` | Credit/debit note with its own number and tax break-up |
@@ -140,27 +139,19 @@ The current rounding rules are covered by unit tests in `src/common/gst.spec.ts`
 
 ---
 
-## 8. Demo data
+## 8. First-run state and clean reset
 
-`prisma/seed.ts` creates:
+`prisma/seed.ts` is a no-op — no demo organization, users, invoices or credentials ship with
+PetZone. The first launch creates the organization, owner and initial branch through `POST /api/setup`,
+which is locked as soon as one organization exists.
 
-- Organization **PawCare Pet Zone (Demo)** with `isDemo = true`
-- Branches `PCZ` (Indiranagar, head office) and `PCK` (Koramangala)
-- 50 products across 14 categories, 5 suppliers, stock levels and batches
-- 20 customers, 30 pets with vaccinations/deworming
-- 10 staff/groomers, 5 veterinarians, 2 boarding staff, cashiers and accountants
-- Grooming services, packages, kennels, appointments, stays, vet visits
-- Purchases, invoices with mixed payment methods, credit balances and reminders
-
-Demo invoices, appointments, stays and clinical records carry `isDemo`. The setup wizard creates a
-new organization; demo records are never attached to it. To start clean in development:
+To start clean on a development machine (never against a live database):
 
 ```bash
+# stop the API first
 rm apps/server/prisma/petzone.db
 npm run setup
 ```
-
-Never run the reset above against a live database.
 
 ---
 
