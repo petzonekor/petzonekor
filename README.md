@@ -14,7 +14,7 @@ Multi-branch pet business management for India — GST retail POS, CRM & pets, g
 | `PetZone ERP.apk` | Android install — direct sideload on any phone |
 | `PetZone ERP.aab` | Android App Bundle — for Play Store upload |
 
-These binaries are unsigned. On Windows click **More info → Run anyway** if SmartScreen warns; on Android allow **Install unknown apps** when prompted.
+The Android APK/AAB are signed with the project release key. The Windows installer is signed with a locally generated, self-signed Authenticode certificate that is trusted on this PC; on another PC SmartScreen will still warn until a CA-issued code-signing certificate is used (see [DEPLOYMENT.md](docs/DEPLOYMENT.md#windows-code-signing)). On Android allow **Install unknown apps** when prompted.
 
 ---
 
@@ -57,8 +57,9 @@ Check that the API is healthy: open `http://127.0.0.1:4000/api/health` → `{"ok
 2. The **setup wizard** opens automatically on an empty database. Fill in:
    - **Owner name, Email (login), Password, Confirm password** — these become your permanent owner login (at least 8 characters; use 12+ with mixed case, number and symbol). Save it in a password manager.
    - **Business name, branch name, branch code** (short tag like `MAIN` or `KOR` — used in invoice numbers such as `MAIN/INV/2026-27/0001`), **GSTIN, state, GST-inclusive flag, UPI id, invoice prefix, phone/address**.
-3. Setup is **public only while zero organizations exist** and is locked permanently afterwards. There are no preinstalled users, customers, bills or medical records.
+3. Setup can be claimed once atomically and is locked permanently afterwards. Localhost setup is allowed; remote setup requires `BOOTSTRAP_TOKEN` configured in `apps/server/.env`. Setup prints **8 one-time offline recovery codes** — copy them into a password manager immediately (they are shown only once and stored only as hashes). There are no preinstalled users, customers, bills or medical records.
 4. Sign in with the owner email/password. From **Settings → Users** and **Settings → Branches** you can add staff and outlets.
+5. Configure SMTP in `apps/server/.env` for email password reset links and enable TOTP MFA from the owner account. See [OWNER_RECOVERY.md](docs/OWNER_RECOVERY.md) for the full recovery runbook.
 
 ### Roles and access (enforced on the server, not just in the UI)
 
@@ -111,8 +112,8 @@ npm run dev:server                   # API on :4000
 npm run dev:desktop                  # Vite + Electron
 npm run dev:mobile                   # Expo dev server
 
-npm test                             # unit tests (GST engine, rounding, words, fiscal year)
-npm run test:smoke                   # 53-check end-to-end API suite (API must be running)
+npm test                             # GST unit tests + isolated-DB security, recovery, billing, sync tests
+npm run test:smoke                   # 53-check end-to-end API suite (API must be running on a clean DB)
 
 npm run build:server                 # compile NestJS API
 npm run dist:win                     # Windows NSIS installer (apps/desktop/release)
@@ -120,7 +121,7 @@ npm run build:android                # release APK
 npm run build:android:bundle         # release AAB
 ```
 
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for signing, PostgreSQL and backups, [docs/OPERATIONS.md](docs/OPERATIONS.md) for the daily runbook, [docs/DATABASE.md](docs/DATABASE.md) for the data model, and [docs/API.md](docs/API.md) for endpoints.
+See [docs/OWNER_RECOVERY.md](docs/OWNER_RECOVERY.md) for owner recovery and MFA, [docs/SECURITY.md](docs/SECURITY.md) for hardening, money rounding and PostgreSQL migration/rollback, [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for signing, PostgreSQL and backups, [docs/OPERATIONS.md](docs/OPERATIONS.md) for the daily runbook, [docs/DATABASE.md](docs/DATABASE.md) for the data model, and [docs/API.md](docs/API.md) for endpoints.
 
 ---
 

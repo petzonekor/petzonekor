@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches-ignore:
+      - master
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: file:./ci-test.db
+      JWT_SECRET: ci-only-not-a-production-secret-0123456789abcdef
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate --schema apps/server/prisma/schema.prisma
+
+      - name: Build server
+        run: npm run build:server
+
+      - name: Run isolated-DB test suite
+        run: npm test
+
+      - name: Build desktop renderer
+        run: npm run build:desktop
+
+      - name: Typecheck mobile app
+        run: npx tsc --noEmit -p apps/mobile/tsconfig.json
+
+      - name: Check for committed secrets
+        run: |
+          if grep -RInE 'BEGIN (RSA |EC )?PRIVATE KEY|CSC_KEY_PASSWORD=[^$]' \
+            --exclude-dir=node_modules --exclude-dir=.git --exclude='*.md' . ; then
+            echo 'Potential secret committed' >&2
+            exit 1
+          fi
