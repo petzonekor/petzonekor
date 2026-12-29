@@ -59,7 +59,7 @@ export class PurchasesService {
     if (!body?.supplierId) throw new BadRequestException('Supplier is required');
     if (!Array.isArray(body.items) || !body.items.length) throw new BadRequestException('Add at least one item');
     const supplier = await this.prisma.supplier.findFirst({
-      where: withBranchScope(user, { id: body.supplierId, organizationId: user.organizationId }),
+      where: { id: body.supplierId, organizationId: user.organizationId },
     });
     if (!supplier) throw new NotFoundException('Supplier not found');
     if (!body.invoiceNo?.trim()) throw new BadRequestException('Supplier invoice number is required');

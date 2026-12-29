@@ -95,7 +95,7 @@ export class GroomingService {
   async sellPackage(user: AuthUser, packageId: string, body: any, branchIdReq?: string) {
     const branch = await resolveBranch(this.prisma, user, branchIdReq);
     const pkg = await this.prisma.groomingPackage.findFirst({
-      where: withBranchScope(user, { id: packageId, organizationId: user.organizationId }),
+      where: { id: packageId, organizationId: user.organizationId },
     });
     if (!pkg) throw new NotFoundException('Package not found');
     const customer = await this.prisma.customer.findFirst({

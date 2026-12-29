@@ -271,7 +271,7 @@ export class InventoryService {
 
     let loose = body.looseProductId
       ? await this.prisma.product.findFirst({
-          where: withBranchScope(user, { id: body.looseProductId, organizationId: user.organizationId }),
+          where: { id: body.looseProductId, organizationId: user.organizationId },
         })
       : await this.prisma.product.findFirst({
           where: { organizationId: user.organizationId, sku: `${bulk.sku}-L` },
@@ -483,7 +483,7 @@ export class InventoryService {
   }
 
   async updateSupplier(user: AuthUser, id: string, body: any) {
-    const sup = await this.prisma.supplier.findFirst({ where: withBranchScope(user, { id, organizationId: user.organizationId }) });
+    const sup = await this.prisma.supplier.findFirst({ where: { id, organizationId: user.organizationId } });
     if (!sup) throw new NotFoundException('Supplier not found');
     const data: any = {};
     for (const key of ['name', 'phone', 'email', 'gstin', 'address', 'isActive', 'outstanding']) {

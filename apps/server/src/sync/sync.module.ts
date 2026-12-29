@@ -9,8 +9,8 @@ import {
   Query,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
-import { AuthUser, CurrentUser, canAccessAllBranches } from '../common/auth';
-import { resolveBranch, scopedBranchId } from '../common/context';
+import { AuthUser, CurrentUser } from '../common/auth';
+import { resolveBranch } from '../common/context';
 import { BillingModule, BillingService } from '../billing/billing.module';
 
 @Injectable()
@@ -73,37 +73,55 @@ export class SyncService {
     };
   }
 
+  /** SyncLog.clientId is globally unique, so namespace it by organization. */
+  private logClientId(organizationId: string, clientId: string) {
+    return `${organizationId}:${clientId}`;
+  }
+
+  private safeSyncError(e: any) {
+    const raw = String(e?.message || '').slice(0, 200);
+    // Never persist stack traces, file paths or SQL errors in sync logs.
+    if (!raw || /[\\/]|at\s+\w+\s+\(|SELECT |INSERT |SQLITE|PRISMA/i.test(raw)) {
+      return 'Server rejected the offline bill. Check the invoice details and retry.';
+    }
+    return raw;
+  }
+
   async pushInvoices(user: AuthUser, body: any) {
     const invoices = Array.isArray(body?.invoices) ? body.invoices : [];
     if (!invoices.length) throw new BadRequestException('No invoices supplied');
     if (invoices.length > 50) throw new BadRequestException('Sync batches are limited to 50 invoices');
     const results: any[] = [];
     for (const payload of invoices) {
-      const clientId = payload.clientId || payload.id;
-      if (!clientId) {
-        results.push({ clientId: null, status: 'error', error: 'Missing clientId' });
+      const clientId = String(payload.clientId || payload.id || '').trim();
+      if (!clientId || clientId.length > 120) {
+        results.push({ clientId: null, status: 'error', error: 'Missing or invalid clientId' });
         continue;
       }
+      const namespaced = this.logClientId(user.organizationId, clientId);
       const log = await this.prisma.syncLog.findUnique({
-        where: { clientId_entity: { clientId, entity: 'invoice' } },
+        where: { clientId_entity: { clientId: namespaced, entity: 'invoice' } },
       });
       if (log?.status === 'synced') {
         results.push({ clientId, status: 'duplicate', message: 'Already synchronized' });
         continue;
       }
       try {
+        // Validate branch ownership before attempting to write the invoice.
+        await resolveBranch(this.prisma, user, payload.branchId);
         const invoice: any = await this.billing.createInvoice(user, payload.branchId, { ...payload, clientId });
+        const message = invoice.invoiceNo || 'Synchronized';
         await this.prisma.syncLog.upsert({
-          where: { clientId_entity: { clientId, entity: 'invoice' } },
+          where: { clientId_entity: { clientId: namespaced, entity: 'invoice' } },
           create: {
             organizationId: user.organizationId,
-            deviceId: body.deviceId || 'unknown',
-            clientId,
+            deviceId: String(body.deviceId || 'unknown').slice(0, 80),
+            clientId: namespaced,
             entity: 'invoice',
             status: 'synced',
-            message: invoice.invoiceNo,
+            message,
           },
-          update: { status: 'synced', message: invoice.invoiceNo },
+          update: { status: 'synced', message },
         });
         results.push({
           clientId,
@@ -112,19 +130,20 @@ export class SyncService {
           invoiceNo: invoice.invoiceNo,
         });
       } catch (e: any) {
+        const message = this.safeSyncError(e);
         await this.prisma.syncLog.upsert({
-          where: { clientId_entity: { clientId, entity: 'invoice' } },
+          where: { clientId_entity: { clientId: namespaced, entity: 'invoice' } },
           create: {
             organizationId: user.organizationId,
-            deviceId: body.deviceId || 'unknown',
-            clientId,
+            deviceId: String(body.deviceId || 'unknown').slice(0, 80),
+            clientId: namespaced,
             entity: 'invoice',
             status: 'failed',
-            message: e?.message?.slice(0, 500) || 'Unknown error',
+            message,
           },
-          update: { status: 'failed', message: e?.message?.slice(0, 500) || 'Unknown error' },
+          update: { status: 'failed', message },
         });
-        results.push({ clientId, status: 'error', error: e?.message || 'Sync failed' });
+        results.push({ clientId, status: 'error', error: message });
       }
     }
     return {
@@ -140,10 +159,14 @@ export class SyncService {
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
+    const prefix = `${user.organizationId}:`;
     return {
       serverTime: new Date().toISOString(),
       pending: logs.filter((l) => l.status !== 'synced').length,
-      logs,
+      logs: logs.map((l) => ({
+        ...l,
+        clientId: l.clientId.startsWith(prefix) ? l.clientId.slice(prefix.length) : l.clientId,
+      })),
     };
   }
 
