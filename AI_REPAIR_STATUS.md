@@ -39,8 +39,11 @@ Started: 2026-12-23 · Stabilization completed: 2026-12-29
 - User explicitly requested deleting all existing data to start fresh. Verified backup taken first: `apps/server/prisma/backups/petzone-before-fresh-start-20261229-112727.db` (606,208 bytes, SHA-256 match, `PRAGMA integrity_check` = ok, 1 organization / 0 invoices).
 - Stopped API, removed `petzone.db`, recreated schema with `npx prisma db push --schema prisma/schema.prisma --skip-generate` and `npx prisma generate`.
 - Fresh DB verified: 45 tables, **0 rows total**, `integrity=ok`, all additive tables present (`SetupLock`, `PasswordResetToken`, `RecoveryCode`, `MfaEnrollment`, `Reminder.dedupeKey`).
-- API restarted (PID 3624): `/api/health` ok, `/api/setup/status` `initialized:false`, `businessName:null`.
+- API restarted: `/api/health` ok, `/api/setup/status` `initialized:false`, `businessName:null`.
 - Rebuilt and reinstalled signed Windows desktop app (`Get-AuthenticodeSignature` = `Valid` for both installer `84,846,888` bytes and installed exe `188,818,752` bytes) so the setup wizard shows the recovery codes.
+- Fixed a real tunnel-path bug discovered during verification: Express 5 defines `req.ip` as getter-only, so assigning `req.ip` from `CF-Connecting-IP` threw 500 on tunneled requests. Now shadowed via `Object.defineProperty`; tunneled `/api/setup/status` returns 200.
+- Restarted dead Cloudflare quick tunnel; new public URL `https://enhancement-toner-frankfurt-attorneys.trycloudflare.com/api` written to `C:\Users\Admin\Documents\Softwares\PetZone Server URL.txt`.
+- Re-ran `npm test` after the fix: 3 files, 28 tests passed; DB still 0 rows.
 
 ## Commands and real results
 | Phase | Command | Result |

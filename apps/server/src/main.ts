@@ -58,7 +58,8 @@ async function bootstrap() {
     const loopback = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
     const cfIp = req.headers['cf-connecting-ip'];
     if (loopback && typeof cfIp === 'string' && /^[0-9a-fA-F.:]+$/.test(cfIp)) {
-      req.ip = cfIp;
+      // Express 5 defines req.ip as a getter-only property; shadow it on the instance.
+      Object.defineProperty(req, 'ip', { value: cfIp, configurable: true, writable: true });
     }
     next();
   });
