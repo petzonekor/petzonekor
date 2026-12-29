@@ -8,6 +8,8 @@ export interface AuthUser {
   name: string;
   email: string;
   organizationName?: string;
+  tokenVersion?: number;
+  mfaAuthenticated?: boolean;
 }
 
 export const IS_PUBLIC_KEY = 'isPublic';

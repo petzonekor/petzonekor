@@ -39,8 +39,8 @@ export class AdminService {
   }
 
   async createBranch(user: AuthUser, body: any) {
-    if (!canAccessAllBranches(user.role)) {
-      throw new ForbiddenException('Only the owner can create branches');
+    if (user.role !== 'ORG_OWNER') {
+      throw new ForbiddenException('Only the organization owner can create branches');
     }
     if (!body?.name?.trim()) throw new BadRequestException('Branch name is required');
     const code = (body.code || body.name.slice(0, 4)).toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -84,8 +84,8 @@ export class AdminService {
       where: { id, organizationId: user.organizationId },
     });
     if (!branch) throw new NotFoundException('Branch not found');
-    if (!canAccessAllBranches(user.role) && user.branchId !== id) {
-      throw new ForbiddenException('You can only edit your own branch');
+    if (user.role !== 'ORG_OWNER') {
+      throw new ForbiddenException('Only the organization owner can edit branches');
     }
     const allowed = ['name', 'address', 'city', 'state', 'pincode', 'gstin', 'phone', 'upiId', 'invoicePrefix', 'timings', 'isActive'];
     const data: any = {};
@@ -107,7 +107,10 @@ export class AdminService {
   }
 
   async listUsers(user: AuthUser, branchId?: string) {
-    const scopedBranch = canAccessAllBranches(user.role) ? branchId : user.branchId || undefined;
+    if (!canAccessAllBranches(user.role) && !user.branchId) {
+      throw new ForbiddenException('No branch assigned to your account');
+    }
+    const scopedBranch = canAccessAllBranches(user.role) ? branchId : user.branchId;
     return this.prisma.user.findMany({
       where: {
         organizationId: user.organizationId,
@@ -122,19 +125,36 @@ export class AdminService {
     });
   }
 
+  private async assertOwnerReauth(user: AuthUser, body: any) {
+    if (user.role !== 'ORG_OWNER' || !body?.ownerPassword) {
+      throw new ForbiddenException('Owner reauthentication is required for this action');
+    }
+    const actor = await this.prisma.user.findUnique({ where: { id: user.userId } });
+    if (!actor || !(await bcrypt.compare(String(body.ownerPassword), actor.passwordHash))) {
+      throw new ForbiddenException('Owner reauthentication failed');
+    }
+  }
+
   async createUser(user: AuthUser, body: any) {
     if (!body?.name?.trim() || !body?.email?.includes('@')) {
       throw new BadRequestException('Name and a valid email are required');
     }
     if (!STAFF_ROLES.includes(body.role)) throw new BadRequestException('Invalid role');
-    if (body.role === 'VETERINARIAN' && !body.registrationNo) {
-      // Stored as a note for now; certifications are captured in user profile notes.
-    }
-    if (!body.password || body.password.length < 8) {
+    if (!body.password || String(body.password).length < 8) {
       throw new BadRequestException('Temporary password must be at least 8 characters');
     }
-    if (['ORG_OWNER', 'SUPER_ADMIN'].includes(body.role) && !canAccessAllBranches(user.role)) {
+    const privileged = ['ORG_OWNER', 'SUPER_ADMIN'].includes(body.role);
+    if (privileged && user.role !== 'ORG_OWNER') {
       throw new ForbiddenException('Only the organization owner can create an owner or super admin');
+    }
+    if (body.role === 'ORG_OWNER') {
+      await this.assertOwnerReauth(user, body);
+      if (body.confirmOwnerAppoint !== true) {
+        throw new BadRequestException('Explicit confirmation is required to appoint another owner');
+      }
+    }
+    if (user.role === 'BRANCH_MANAGER' && !user.branchId) {
+      throw new ForbiddenException('No branch assigned to your account');
     }
     const email = body.email.trim().toLowerCase();
     if (await this.prisma.user.findUnique({ where: { email } })) {
@@ -156,7 +176,7 @@ export class AdminService {
         email,
         phone: body.phone || null,
         role: body.role,
-        passwordHash: await bcrypt.hash(body.password, 10),
+        passwordHash: await bcrypt.hash(String(body.password), 10),
       },
       select: { id: true, name: true, email: true, role: true, branchId: true },
     });
@@ -164,7 +184,7 @@ export class AdminService {
       organizationId: user.organizationId,
       branchId,
       userId: user.userId,
-      action: 'USER_CREATE',
+      action: body.role === 'ORG_OWNER' ? 'OWNER_APPOINT' : 'USER_CREATE',
       entity: 'User',
       entityId: created.id,
       meta: { role: created.role, email },
@@ -177,11 +197,14 @@ export class AdminService {
       where: { id, organizationId: user.organizationId },
     });
     if (!target) throw new NotFoundException('User not found');
-    if (['ORG_OWNER', 'SUPER_ADMIN'].includes(target.role) && !canAccessAllBranches(user.role)) {
-      throw new ForbiddenException('Only the owner can modify an owner or super admin account');
+    const privilegedTarget = ['ORG_OWNER', 'SUPER_ADMIN'].includes(target.role);
+    if (privilegedTarget && user.role !== 'ORG_OWNER') {
+      throw new ForbiddenException('Only the organization owner can modify an owner or super admin account');
     }
-    if (!canAccessAllBranches(user.role) && target.branchId !== user.branchId) {
-      throw new ForbiddenException('You can only manage staff in your own outlet');
+    if (!canAccessAllBranches(user.role)) {
+      if (!user.branchId || target.branchId !== user.branchId) {
+        throw new ForbiddenException('You can only manage staff in your own outlet');
+      }
     }
     if (id === user.userId && body.isActive === false) {
       throw new BadRequestException('You cannot deactivate your own account');
@@ -191,8 +214,31 @@ export class AdminService {
       if (body[key] !== undefined) data[key] = body[key];
     }
     if (data.role && !STAFF_ROLES.includes(data.role)) throw new BadRequestException('Invalid role');
-    if (data.role === 'ORG_OWNER' && user.role !== 'ORG_OWNER') {
-      throw new ForbiddenException('Only the owner can assign the owner role');
+    const privilegedChange = data.role !== undefined &&
+      (['ORG_OWNER', 'SUPER_ADMIN'].includes(data.role) || ['ORG_OWNER', 'SUPER_ADMIN'].includes(target.role));
+    if (privilegedChange && user.role !== 'ORG_OWNER') {
+      throw new ForbiddenException('Only the organization owner can grant or revoke privileged roles');
+    }
+    if (data.role === 'ORG_OWNER') {
+      await this.assertOwnerReauth(user, body);
+      if (body.confirmOwnerAppoint !== true) {
+        throw new BadRequestException('Explicit confirmation is required to appoint another owner');
+      }
+    }
+    if (target.role === 'ORG_OWNER' && (data.role && data.role !== 'ORG_OWNER' || data.isActive === false)) {
+      await this.assertOwnerReauth(user, body);
+      if (body.confirmOwnerRemove !== true) {
+        throw new BadRequestException('Explicit confirmation is required to remove owner access');
+      }
+      const activeOwners = await this.prisma.user.count({
+        where: { organizationId: user.organizationId, role: 'ORG_OWNER', isActive: true },
+      });
+      if (activeOwners <= 1) {
+        throw new BadRequestException('At least one active organization owner must remain');
+      }
+    }
+    if (user.role === 'BRANCH_MANAGER' && data.role !== undefined) {
+      throw new ForbiddenException('Branch managers cannot change staff roles');
     }
     if (!canAccessAllBranches(user.role) && data.branchId && data.branchId !== user.branchId) {
       throw new ForbiddenException('You can only assign staff to your own outlet');
@@ -200,6 +246,9 @@ export class AdminService {
     if (body.password) {
       if (String(body.password).length < 8) throw new BadRequestException('Password too short');
       data.passwordHash = await bcrypt.hash(String(body.password), 10);
+    }
+    if (data.role !== undefined || data.passwordHash !== undefined || data.isActive === false) {
+      data.tokenVersion = { increment: 1 };
     }
     const updated = await this.prisma.user.update({
       where: { id },
@@ -210,7 +259,7 @@ export class AdminService {
       organizationId: user.organizationId,
       branchId: updated.branchId,
       userId: user.userId,
-      action: 'USER_UPDATE',
+      action: privilegedChange ? 'PRIVILEGED_ROLE_CHANGE' : 'USER_UPDATE',
       entity: 'User',
       entityId: id,
       meta: { ...data, passwordHash: undefined },
@@ -243,8 +292,8 @@ export class AdminService {
   }
 
   async updateOrganization(user: AuthUser, body: any) {
-    if (user.role !== 'ORG_OWNER' && user.role !== 'SUPER_ADMIN') {
-      throw new ForbiddenException('Only the owner can change organization settings');
+    if (user.role !== 'ORG_OWNER') {
+      throw new ForbiddenException('Only the organization owner can change organization settings');
     }
     const allowed = [
       'name', 'legalName', 'phone', 'email', 'address', 'city', 'state', 'pincode',
@@ -299,13 +348,13 @@ export class BranchesController {
     return this.admin.listBranches(user);
   }
 
-  @Roles('ORG_OWNER', 'SUPER_ADMIN')
+  @Roles('ORG_OWNER')
   @Post()
   create(@CurrentUser() user: AuthUser, @Body() body: any) {
     return this.admin.createBranch(user, body);
   }
 
-  @Roles('ORG_OWNER', 'SUPER_ADMIN', 'BRANCH_MANAGER')
+  @Roles('ORG_OWNER')
   @Patch(':id')
   update(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: any) {
     return this.admin.updateBranch(user, id, body);
@@ -343,6 +392,7 @@ export class SettingsController {
     return this.admin.getSettings(user);
   }
 
+  @Roles('ORG_OWNER')
   @Patch()
   update(@CurrentUser() user: AuthUser, @Body() body: any) {
     return this.admin.updateOrganization(user, body);

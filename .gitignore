@@ -6,6 +6,7 @@ release/
 .env.local
 apps/server/prisma/*.db
 apps/server/prisma/*.db-journal
+apps/server/prisma/backups/
 apps/server/prisma/schema.postgres.prisma
 apps/desktop/out/
 apps/desktop/build/rcedit.exe

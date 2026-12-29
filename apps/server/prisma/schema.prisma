@@ -58,6 +58,62 @@ model Organization {
   parkedBills  ParkedBill[]
   returns      SalesReturn[]
   purchaseReturns PurchaseReturn[]
+  resetTokens  PasswordResetToken[]
+  recoveryCodes RecoveryCode[]
+  mfaEnrollments MfaEnrollment[]
+}
+
+/// Single-row atomic lock for first-run setup (id = 'singleton').
+model SetupLock {
+  id        String   @id
+  createdAt DateTime @default(now())
+}
+
+/// Hashed single-use password reset tokens (never store raw token).
+model PasswordResetToken {
+  id             String    @id @default(cuid())
+  organizationId String
+  userId         String
+  tokenHash      String    @unique
+  expiresAt      DateTime
+  usedAt         DateTime?
+  ip             String?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  user         User         @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+}
+
+/// Hashed single-use offline owner recovery codes.
+model RecoveryCode {
+  id             String    @id @default(cuid())
+  organizationId String
+  userId         String
+  codeHash       String    @unique
+  usedAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  user         User         @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+/// Optional TOTP enrollment for owners. secretCipher is AES-256-GCM encrypted.
+model MfaEnrollment {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String   @unique
+  secretCipher   String
+  enabled        Boolean  @default(false)
+  confirmedAt    DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  user         User         @relation(fields: [userId], references: [id])
 }
 
 model Branch {
@@ -120,12 +176,17 @@ model User {
   qualification  String?
   clinicalRegistration String?
   isActive       Boolean  @default(true)
+  tokenVersion   Int      @default(0)
+  mfaEnabled     Boolean  @default(false)
   lastLoginAt    DateTime?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id])
   branch       Branch?      @relation(fields: [branchId], references: [id])
+  resetTokens  PasswordResetToken[]
+  recoveryCodes RecoveryCode[]
+  mfa          MfaEnrollment?
   invoices     Invoice[]
   payments     Payment[]
   expenses     Expense[]
@@ -854,6 +915,7 @@ model Reminder {
   petId          String?
   type           String
   dueDate        DateTime
+  dedupeKey      String?  @unique
   status         String   @default("pending")
   templateKey    String?
   message        String?

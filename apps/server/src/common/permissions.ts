@@ -25,10 +25,10 @@ function allowedRoles(method: string, path: string): string[] | null {
 
   if (p.startsWith('auth/') || p === 'health' || p === 'setup/status') return CUSTOMER;
   if (p === 'setup') return OWNER;
-  if (p.startsWith('branches')) return m === 'GET' ? MANAGEMENT : OWNER;
-  if (p.startsWith('users')) return [...OWNER, 'BRANCH_MANAGER'];
+  if (p.startsWith('branches')) return m === 'GET' ? MANAGEMENT : ['ORG_OWNER'];
+  if (p.startsWith('users')) return m === 'GET' ? MANAGEMENT : ['ORG_OWNER', 'BRANCH_MANAGER'];
   if (p.startsWith('settings/audit')) return MANAGEMENT;
-  if (p.startsWith('settings')) return m === 'GET' ? MANAGEMENT : OWNER;
+  if (p.startsWith('settings')) return m === 'GET' ? MANAGEMENT : ['ORG_OWNER'];
 
   if (p.startsWith('pets/') && /\/(vaccinations|dewormings)$/.test(p)) return VET;
   if (p.startsWith('customers/') && /\/(loyalty|membership)$/.test(p)) return BILLING;
@@ -73,13 +73,10 @@ export class PermissionGuard implements CanActivate {
     }
 
     const requested = req.query?.branchId || req.headers?.['x-branch-id'];
-    if (
-      requested &&
-      !canAccessAllBranches(user.role) &&
-      user.branchId &&
-      String(requested) !== String(user.branchId)
-    ) {
-      throw new ForbiddenException('You can only access your own outlet');
+    if (requested && !canAccessAllBranches(user.role)) {
+      if (!user.branchId || String(requested) !== String(user.branchId)) {
+        throw new ForbiddenException('You can only access your own outlet');
+      }
     }
     return true;
   }
