@@ -60,6 +60,7 @@ function Root() {
   const [tab, setTab] = useState<TabKey>('today');
   const [online, setOnline] = useState(true);
   const [queued, setQueued] = useState(0);
+  const [queueErrors, setQueueErrors] = useState<string[]>([]);
   const [branchSheet, setBranchSheet] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [remindersOpen, setRemindersOpen] = useState(false);
@@ -71,7 +72,9 @@ function Root() {
   const pingRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const refreshQueue = useCallback(async () => {
-    setQueued((await getOutbox()).length);
+    const items = await getOutbox();
+    setQueued(items.length);
+    setQueueErrors(items.map((i) => i.payload?.__error).filter((e): e is string => !!e));
   }, []);
 
   const persistSession = async (next: Session, preferredBranch?: string) => {
@@ -350,6 +353,9 @@ function Root() {
           <Text style={styles.settingLabel}>OFFLINE QUEUE</Text>
           <Text style={styles.settingValue}>{queued} bill{queued === 1 ? '' : 's'} waiting to sync</Text>
           <Text style={styles.settingSub}>Each queued bill keeps its client id, so retries can never duplicate an invoice or deduct stock twice.</Text>
+          {queueErrors.slice(0, 2).map((err, i) => (
+            <Text key={i} style={styles.settingSub}>Last sync error: {err}</Text>
+          ))}
           <Btn label={syncing ? 'Syncing…' : 'Sync now'} small variant="soft" icon="cloud-upload-outline" disabled={syncing || !queued} onPress={runSync} />
         </Card>
 

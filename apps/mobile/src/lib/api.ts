@@ -10,9 +10,13 @@ export const KEYS = {
   cache: (branchId: string) => `petzone.bootstrap.${branchId}`,
 };
 
-// Default server URL for this PC's HTTPS tunnel. Change in Server settings if the tunnel restarts.
-// Local emulator fallback: http://10.0.2.2:4000/api
-export const DEFAULT_API = 'https://implement-document-pics-mileage.trycloudflare.com/api';
+// Set EXPO_PUBLIC_API_URL at build time for dev/staging/production.
+// Fallback keeps already-installed builds pointed at the current HTTPS tunnel;
+// override it in Settings -> API SERVER at any time.
+export const DEFAULT_API = (
+  (process as any)?.env?.EXPO_PUBLIC_API_URL ||
+  'https://implement-document-pics-mileage.trycloudflare.com/api'
+).replace(/\/+$/, '');
 
 export type ApiError = Error & { status?: number; details?: unknown };
 
@@ -158,7 +162,20 @@ export async function enqueueInvoice(entry: OutboxEntry) {
   await saveOutbox(entries);
 }
 
-export async function syncOutbox(): Promise<{ synced: number; failed: number; remaining: number; messages: string[] }> {
+export type SyncResult = { synced: number; failed: number; remaining: number; messages: string[] };
+
+// A single in-flight sync prevents duplicate submissions of the same outbox items.
+let syncInFlight: Promise<SyncResult> | null = null;
+
+export async function syncOutbox(): Promise<SyncResult> {
+  if (syncInFlight) return syncInFlight;
+  syncInFlight = runSyncOutbox().finally(() => {
+    syncInFlight = null;
+  });
+  return syncInFlight;
+}
+
+async function runSyncOutbox(): Promise<SyncResult> {
   const entries = await getOutbox();
   if (!entries.length) return { synced: 0, failed: 0, remaining: 0, messages: [] };
   const deviceId = await getDeviceId();
@@ -176,38 +193,42 @@ export async function syncOutbox(): Promise<{ synced: number; failed: number; re
   }
 
   const activeBranch = await AsyncStorage.getItem(KEYS.branchId);
-  for (const [branchId, list] of groups) {
-    await AsyncStorage.setItem(KEYS.branchId, branchId);
-    for (let i = 0; i < list.length; i += 25) {
-      const batch = list.slice(i, i + 25);
-      try {
-        const res = await request<any>('/sync/invoices', {
-          method: 'POST',
-          body: { deviceId, invoices: batch.map((b) => ({ ...b.payload, branchId })) },
-          timeoutMs: 30000,
-        });
-        for (const r of res.results || []) {
-          if (r.status === 'synced' || r.status === 'duplicate') {
-            synced += 1;
-            if (r.invoiceNo) messages.push(`Synced ${r.invoiceNo}`);
-          } else {
-            failed += 1;
-            const entry = batch.find((b) => b.clientId === r.clientId);
-            if (entry) {
-              left.push({ ...entry, payload: { ...entry.payload, __error: r.error || 'Sync failed' } });
+  try {
+    for (const [branchId, list] of groups) {
+      await AsyncStorage.setItem(KEYS.branchId, branchId);
+      for (let i = 0; i < list.length; i += 25) {
+        const batch = list.slice(i, i + 25);
+        try {
+          const res = await request<any>('/sync/invoices', {
+            method: 'POST',
+            body: { deviceId, invoices: batch.map((b) => ({ ...b.payload, branchId })) },
+            timeoutMs: 30000,
+          });
+          for (const r of res.results || []) {
+            if (r.status === 'synced' || r.status === 'duplicate') {
+              synced += 1;
+              if (r.invoiceNo) messages.push(`Synced ${r.invoiceNo}`);
+            } else {
+              failed += 1;
+              const entry = batch.find((b) => b.clientId === r.clientId);
+              if (entry) {
+                left.push({ ...entry, payload: { ...entry.payload, __error: r.error || 'Sync failed' } });
+              }
+              messages.push(r.error || 'Sync failed');
             }
-            messages.push(r.error || 'Sync failed');
           }
+        } catch (e: any) {
+          failed += batch.length;
+          left.push(...batch);
+          messages.push(e?.message || 'Sync failed');
         }
-      } catch (e: any) {
-        failed += batch.length;
-        left.push(...batch);
-        messages.push(e?.message || 'Sync failed');
       }
     }
+  } finally {
+    // Always restore the selected branch, including when it was null/empty.
+    if (activeBranch) await AsyncStorage.setItem(KEYS.branchId, activeBranch);
+    else await AsyncStorage.removeItem(KEYS.branchId);
   }
-
-  if (activeBranch) await AsyncStorage.setItem(KEYS.branchId, activeBranch);
   await saveOutbox(left);
   return { synced, failed, remaining: left.length, messages };
 }
