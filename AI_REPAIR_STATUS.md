@@ -31,8 +31,16 @@ Started: 2026-12-23 · Stabilization completed: 2026-12-29
 ## Checkpoint 4 — Tests, CI, docs, delivery (complete)
 - Isolated-DB regression suites: `src/recovery.rbac.spec.ts` (6 tests), `src/business.sync.spec.ts` (8 tests), `src/common/gst.spec.ts` (14 tests) — 28 passing, each integration spec creates and deletes its own SQLite DB.
 - CI: `.github/workflows/ci.yml`.
-- Signed Windows installer (`84,846,032` bytes, `Get-AuthenticodeSignature` = `Valid`) re-uploaded to GitHub release `v1.0.0` as `PetZone-ERP-Setup-1.0.0.exe`, replacing the earlier unsigned `84,831,794`-byte asset.
-- Live API restarted (PID 3044) on port 4000; live DB preserved (`606,208` bytes, `initialized: true`, `businessName: "Pet Zone"`).
+- Signed Windows installer re-uploaded to GitHub release `v1.0.0` as `PetZone-ERP-Setup-1.0.0.exe`, replacing the earlier unsigned `84,831,794`-byte asset.
+- Desktop first-run setup wizard now displays/copies the 8 one-time owner recovery codes before signing in.
+- Live API restarted on port 4000.
+
+## Checkpoint 5 — Fresh start (explicit user request, 2026-12-29)
+- User explicitly requested deleting all existing data to start fresh. Verified backup taken first: `apps/server/prisma/backups/petzone-before-fresh-start-20261229-112727.db` (606,208 bytes, SHA-256 match, `PRAGMA integrity_check` = ok, 1 organization / 0 invoices).
+- Stopped API, removed `petzone.db`, recreated schema with `npx prisma db push --schema prisma/schema.prisma --skip-generate` and `npx prisma generate`.
+- Fresh DB verified: 45 tables, **0 rows total**, `integrity=ok`, all additive tables present (`SetupLock`, `PasswordResetToken`, `RecoveryCode`, `MfaEnrollment`, `Reminder.dedupeKey`).
+- API restarted (PID 3624): `/api/health` ok, `/api/setup/status` `initialized:false`, `businessName:null`.
+- Rebuilt and reinstalled signed Windows desktop app (`Get-AuthenticodeSignature` = `Valid` for both installer `84,846,888` bytes and installed exe `188,818,752` bytes) so the setup wizard shows the recovery codes.
 
 ## Commands and real results
 | Phase | Command | Result |
@@ -45,8 +53,11 @@ Started: 2026-12-23 · Stabilization completed: 2026-12-29
 | 4 | `npm run build:desktop` | Vite production build succeeded (1675 modules) |
 | 4 | `npx tsc --noEmit -p apps/mobile/tsconfig.json` | Passed (0 errors) |
 | 4 | Live API checks (PID 3044) | `/api/health` ok; `/api/setup/status` `initialized:true`, `businessName:"Pet Zone"`; `Origin: https://evil.example` → no `Access-Control-Allow-Origin`; `Origin: null` → `null` allowed |
-| 4 | `Get-AuthenticodeSignature 'apps\desktop\release\PetZone ERP Setup 1.0.0.exe'` | `Valid` |
-| 4 | GitHub release `v1.0.0` asset replacement | `PetZone-ERP-Setup-1.0.0.exe` size `84846032` uploaded successfully |
+| 4/5 | `Get-AuthenticodeSignature 'apps\desktop\release\PetZone ERP Setup 1.0.0.exe'` | `Valid` |
+| 5 | `npx tsc --noEmit -p apps/desktop/tsconfig.json` | Passed (0 errors) |
+| 5 | Fresh DB row-count check (`node:sqlite`) | `tables=45 total-rows=0 integrity=ok` |
+| 5 | Live API after fresh start (PID 3624) | `/api/health` ok; `/api/setup/status` `initialized:false`, `businessName:null` |
+| 4/5 | GitHub release `v1.0.0` asset replacement | `PetZone-ERP-Setup-1.0.0.exe` size `84846888` uploaded successfully |
 
 ## External blockers (not resolved by code)
 - **SMTP credentials**: not configured on this PC; emailed reset links are untested against a real mail server (local non-production console preview tested in isolated DB). Configure `SMTP_*` in `apps/server/.env`.

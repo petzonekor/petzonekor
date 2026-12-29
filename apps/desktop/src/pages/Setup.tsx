@@ -6,6 +6,7 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  Copy,
   Dog,
   Loader2,
   LockKeyhole,
@@ -35,6 +36,8 @@ export default function SetupPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  const [copied, setCopied] = useState(false);
   const [form, setForm] = useState({
     organizationName: '',
     legalName: '',
@@ -98,17 +101,28 @@ export default function SetupPage() {
     setBusy(true);
     setError('');
     try {
-      await api.post('/setup', {
+      const res = await api.post<{ recoveryCodes?: string[] }>('/setup', {
         ...form,
         gstin: form.gstin ? form.gstin.trim().toUpperCase() : null,
         invoicePrefix: form.invoicePrefix.trim().toUpperCase(),
         fiscalYear: undefined,
       });
+      setRecoveryCodes(res?.recoveryCodes || []);
       setDone(true);
-      await signIn(form.email, form.password);
-      setTimeout(() => navigate('/today', { replace: true }), 900);
+      setBusy(false);
     } catch (e: any) {
       setError(e?.message || 'Could not create your workspace');
+      setBusy(false);
+    }
+  };
+
+  const finishSignIn = async () => {
+    setBusy(true);
+    try {
+      await signIn(form.email, form.password);
+      navigate('/today', { replace: true });
+    } catch (e: any) {
+      setError(e?.message || 'Could not sign in');
       setBusy(false);
     }
   };
@@ -116,15 +130,54 @@ export default function SetupPage() {
   if (done) {
     return (
       <div className="grid min-h-screen place-items-center bg-canvas p-4">
-        <div className="card w-full max-w-md p-8 text-center">
-          <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald-50 text-emerald-600">
-            <CheckCircle2 className="h-7 w-7" />
-          </span>
-          <h1 className="mt-4 text-xl font-extrabold tracking-tight">Workspace ready</h1>
-          <p className="mt-1.5 text-sm text-slate-500">
-            {form.organizationName} is set up. Signing you in as {form.ownerName}…
-          </p>
-          <Loader2 className="mx-auto mt-5 h-5 w-5 animate-spin text-brand-600" />
+        <div className="card w-full max-w-lg p-8">
+          <div className="text-center">
+            <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald-50 text-emerald-600">
+              <CheckCircle2 className="h-7 w-7" />
+            </span>
+            <h1 className="mt-4 text-xl font-extrabold tracking-tight">Workspace ready</h1>
+            <p className="mt-1.5 text-sm text-slate-500">
+              {form.organizationName} is set up. Save your owner recovery codes before continuing — they are shown only once.
+            </p>
+          </div>
+          {recoveryCodes.length > 0 && (
+            <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <span className="text-xs font-bold uppercase tracking-wider text-amber-800">Offline recovery codes</span>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(recoveryCodes.join('\n'));
+                    setCopied(true);
+                  }}
+                >
+                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copied ? 'Copied' : 'Copy all'}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {recoveryCodes.map((code) => (
+                  <code key={code} className="rounded-lg bg-white px-2.5 py-2 text-center font-mono text-xs font-semibold text-slate-800">
+                    {code}
+                  </code>
+                ))}
+              </div>
+              <p className="mt-3 text-[11px] leading-relaxed text-amber-900">
+                Store these in a password manager or a sealed offline envelope. Each code resets the owner password once if your email or authenticator is lost.
+              </p>
+            </div>
+          )}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={finishSignIn}
+            className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-3 text-sm font-bold text-white hover:bg-brand-700 disabled:opacity-60"
+          >
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+            I saved these codes — sign in as {form.ownerName}
+          </button>
+          {error && <p className="mt-3 text-center text-xs font-semibold text-rose-600">{error}</p>}
         </div>
       </div>
     );
